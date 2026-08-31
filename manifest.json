@@ -1,0 +1,20 @@
+{
+  "name": "Cronómetros de Reunión",
+  "short_name": "Cronómetros",
+  "description": "Cronómetros múltiples con tiempo objetivo, pensados para proyectar en reuniones.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14181C",
+  "theme_color": "#14181C",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

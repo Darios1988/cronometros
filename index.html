@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cronómetros de Reunión</title>
+<meta name="theme-color" content="#14181C">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --bg:#14181C;
+    --panel:#1D2329;
+    --panel-2:#252C33;
+    --line:#333C44;
+    --text:#F2F4F6;
+    --text-dim:#8A96A1;
+    --danger:#E8623A;
+    --ok:#3DBE8B;
+    --focus:#4A9BD1;
+    --radius:18px;
+    --font-ui: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-num: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", "Consolas", monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color: transparent;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-ui);
+    overflow-x:hidden;
+    user-select:none;
+  }
+  /* ---------- Top bar ---------- */
+  header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 20px 8px;
+  }
+  header h1{
+    font-size:19px; font-weight:700; margin:0; letter-spacing:.2px;
+  }
+  header h1 span{color:var(--text-dim); font-weight:500; font-size:14px; display:block; margin-top:2px;}
+  .icon-btn{
+    background:var(--panel); border:1px solid var(--line); color:var(--text);
+    width:46px; height:46px; border-radius:14px; font-size:20px;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .icon-btn:active{background:var(--panel-2);}
+
+  /* ---------- Grid ---------- */
+  #grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(260px,1fr));
+    gap:14px;
+    padding:12px 16px 100px;
+  }
+  .empty{
+    grid-column:1/-1;
+    text-align:center;
+    color:var(--text-dim);
+    padding:80px 20px;
+    font-size:15px;
+  }
+  .empty b{display:block; color:var(--text); font-size:18px; margin-bottom:6px;}
+
+  .card{
+    background:var(--panel);
+    border-radius:var(--radius);
+    padding:16px 16px 14px;
+    border:1px solid var(--line);
+    border-left:6px solid var(--accent, var(--focus));
+    position:relative;
+    display:flex; flex-direction:column; gap:10px;
+  }
+  .card.alerting{
+    animation:pulse 1s ease-in-out infinite;
+    border-color:var(--danger);
+  }
+  @keyframes pulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(232,98,58,.55);}
+    50%{box-shadow:0 0 0 10px rgba(232,98,58,0);}
+  }
+  .card-top{display:flex; justify-content:space-between; align-items:flex-start; gap:8px;}
+  .card-name{
+    font-size:16px; font-weight:700; word-break:break-word; padding-right:4px; flex:1;
+  }
+  .card-menu-btn{
+    background:none; border:none; color:var(--text-dim); font-size:20px; cursor:pointer;
+    padding:2px 6px; line-height:1;
+  }
+  .time-display{
+    font-family:var(--font-num);
+    font-size:clamp(34px, 9vw, 46px);
+    font-weight:700;
+    letter-spacing:1px;
+    text-align:center;
+    padding:6px 0 2px;
+    cursor:pointer;
+    color:var(--accent, var(--text));
+  }
+  .target-row{
+    display:flex; justify-content:center; align-items:center; gap:6px;
+    font-size:12.5px; color:var(--text-dim); font-family:var(--font-num);
+  }
+  .target-row .over{color:var(--danger); font-weight:700;}
+  .progress{
+    height:5px; border-radius:3px; background:var(--panel-2); overflow:hidden;
+  }
+  .progress i{
+    display:block; height:100%; background:var(--accent, var(--focus)); width:0%;
+    transition:width .3s linear;
+  }
+  .controls{display:flex; gap:8px; margin-top:2px;}
+  .btn{
+    flex:1; border:none; border-radius:12px; padding:12px 4px; font-size:14px; font-weight:700;
+    cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .btn:active{filter:brightness(.85);}
+  .btn-idle{background:var(--ok); color:#08221A;}
+  .btn-start{background:#EF4B4B; color:#2A0A0A;}
+  .btn-pause{background:#E8D94A; color:#2A2205;}
+  .btn-reset{background:var(--panel-2); color:var(--text); border:1px solid var(--line); flex:0 0 46px;}
+  .btn-full{background:var(--panel-2); color:var(--text); border:1px solid var(--line); flex:0 0 46px;}
+
+  /* ---------- FAB ---------- */
+  #fab{
+    position:fixed; right:20px; bottom:24px;
+    width:60px; height:60px; border-radius:50%;
+    background:var(--focus); color:white; border:none;
+    font-size:30px; font-weight:400;
+    box-shadow:0 6px 20px rgba(0,0,0,.4);
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    z-index:20;
+  }
+  #fab:active{filter:brightness(.9);}
+
+  /* ---------- Modal (add/edit) ---------- */
+  .overlay{
+    position:fixed; inset:0; background:rgba(0,0,0,.6);
+    display:flex; align-items:flex-end; justify-content:center;
+    z-index:50; opacity:0; pointer-events:none; transition:opacity .2s;
+  }
+  .overlay.open{opacity:1; pointer-events:auto;}
+  .sheet{
+    background:var(--panel); width:100%; max-width:480px;
+    border-radius:22px 22px 0 0; padding:22px 20px 28px;
+    transform:translateY(20px); transition:transform .2s;
+    max-height:88vh; overflow-y:auto;
+  }
+  .overlay.open .sheet{transform:translateY(0);}
+  .sheet h2{margin:0 0 16px; font-size:18px;}
+  .field{margin-bottom:16px;}
+  .field label{display:block; font-size:13px; color:var(--text-dim); margin-bottom:6px; font-weight:600;}
+  .field input[type=text]{
+    width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:13px 14px; font-size:16px; font-family:var(--font-ui);
+  }
+  .select-input{
+    width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:13px 14px; font-size:15px; font-family:var(--font-ui);
+    appearance:none; -webkit-appearance:none;
+  }
+  .name-row-2{display:flex; gap:12px;}
+  .name-row-2>div{flex:1;}
+  .style-toggles{display:flex; gap:10px;}
+  .style-btn{
+    flex:1; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:12px 4px; font-size:14px; font-weight:600; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; gap:6px;
+  }
+  .style-btn.on{background:var(--focus); border-color:var(--focus); color:white;}
+  .type-toggles{display:flex; gap:10px;}
+  .type-btn{
+    flex:1; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:13px 4px; font-size:14px; font-weight:700; cursor:pointer;
+  }
+  .type-btn.on{background:var(--focus); border-color:var(--focus); color:white;}
+  .target-inputs{display:flex; gap:8px; align-items:center;}
+  .target-inputs input{
+    width:100%; background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    border-radius:12px; padding:13px 6px; font-size:20px; text-align:center; font-family:var(--font-num);
+  }
+  .target-inputs span{color:var(--text-dim); font-size:18px;}
+  .toggle-row{display:flex; align-items:center; justify-content:space-between;}
+  .switch{
+    width:46px; height:28px; border-radius:14px; background:var(--panel-2); border:1px solid var(--line);
+    position:relative; cursor:pointer;
+  }
+  .switch i{
+    position:absolute; top:2px; left:2px; width:22px; height:22px; border-radius:50%;
+    background:var(--text-dim); transition:.2s;
+  }
+  .switch.on{background:var(--focus); border-color:var(--focus);}
+  .switch.on i{left:20px; background:white;}
+  .colors{display:flex; gap:10px; flex-wrap:wrap;}
+  .color-dot{
+    width:34px; height:34px; border-radius:50%; cursor:pointer; border:3px solid transparent;
+  }
+  .color-dot.sel{border-color:white;}
+  .custom-dot{
+    position:relative; overflow:hidden;
+    background:conic-gradient(from 0deg, #E8623A, #E0B03D, #3DBE8B, #4A9BD1, #8B6FD9, #D65C86, #E8623A);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .custom-dot::after{
+    content:'+'; color:#fff; font-weight:800; font-size:16px; pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+  }
+  .custom-dot input[type=color]{
+    position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; border:none; padding:0;
+  }
+  .sheet-actions{display:flex; gap:10px; margin-top:6px;}
+  .sheet-actions .btn{padding:14px 4px; font-size:15px;}
+  .btn-cancel{background:var(--panel-2); color:var(--text); border:1px solid var(--line);}
+  .btn-save{background:var(--focus); color:white;}
+  .btn-delete{background:none; color:var(--danger); border:1px solid var(--danger); flex:0 0 auto; padding:14px 16px;}
+
+  /* ---------- Fullscreen focus mode ---------- */
+  #focusView{
+    position:fixed; inset:0; background:var(--bg); z-index:100;
+    display:none; flex-direction:column; align-items:center; justify-content:center;
+    padding:20px; text-align:center;
+  }
+  #focusView.open{display:flex;}
+  #focusView .fname{font-size:clamp(20px,4vw,32px); font-weight:700; margin-bottom:10px; color:var(--text-dim);}
+  #focusView .fnum{
+    font-family:var(--font-num); font-weight:700; letter-spacing:2px;
+    font-size:clamp(70px, 20vw, 220px); line-height:1;
+  }
+  #focusView .ftarget{font-family:var(--font-num); font-size:clamp(16px,3vw,26px); color:var(--text-dim); margin-top:16px;}
+  #focusView .fclose{
+    position:absolute; top:20px; right:20px; background:var(--panel); border:1px solid var(--line);
+    color:var(--text); width:46px; height:46px; border-radius:14px; font-size:20px; cursor:pointer;
+  }
+  #focusView .fcontrols{display:flex; gap:14px; margin-top:34px;}
+  #focusView .fcontrols .btn{padding:16px 26px; font-size:16px; min-width:110px;}
+
+  ::-webkit-scrollbar{width:0; height:0;}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Cronómetros<span id="clockNow"></span></h1>
+  <button class="icon-btn" id="wakeBtn" title="Mantener pantalla activa">💡</button>
+</header>
+
+<div id="grid"></div>
+
+<button id="fab">+</button>
+
+<!-- Modal para crear / editar -->
+<div class="overlay" id="overlay">
+  <div class="sheet">
+    <h2 id="sheetTitle">Nuevo cronómetro</h2>
+    <div class="field">
+      <label>Tipo</label>
+      <div class="type-toggles">
+        <button type="button" class="type-btn on" id="typeStopwatchBtn" data-type="stopwatch">⏱ Cronómetro</button>
+        <button type="button" class="type-btn" id="typeCountdownBtn" data-type="countdown">⏳ Cuenta regresiva</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Nombre</label>
+      <input type="text" id="fName" placeholder="Ej: Presentación de ventas" maxlength="40">
+    </div>
+    <div class="field">
+      <label>Color del texto del nombre</label>
+      <div class="colors" id="namePicker"></div>
+    </div>
+    <div class="field name-row-2">
+      <div>
+        <label>Letra</label>
+        <select id="fFont" class="select-input">
+          <option value="ui">Predeterminada</option>
+          <option value="modern" style="font-family:'Helvetica Neue',Arial,sans-serif;">Moderna</option>
+          <option value="rounded" style="font-family:'Trebuchet MS',Verdana,sans-serif;">Redondeada</option>
+          <option value="serif" style="font-family:Georgia,serif;">Serif</option>
+          <option value="elegant" style="font-family:Garamond,serif;">Elegante</option>
+          <option value="condensed" style="font-family:'Arial Narrow',sans-serif;">Condensada</option>
+          <option value="impact" style="font-family:Impact,sans-serif;">Impacto (negrita)</option>
+          <option value="mono" style="font-family:'Roboto Mono',monospace;">Monoespaciada</option>
+          <option value="typewriter" style="font-family:'Courier New',monospace;">Máquina de escribir</option>
+          <option value="cursive" style="font-family:'Comic Sans MS',cursive;">Cursiva</option>
+        </select>
+      </div>
+      <div>
+        <label>Tamaño</label>
+        <select id="fSize" class="select-input">
+          <option value="13">Pequeño</option>
+          <option value="16" selected>Normal</option>
+          <option value="20">Grande</option>
+          <option value="26">Muy grande</option>
+        </select>
+      </div>
+    </div>
+    <div class="field">
+      <label>Estilo del nombre</label>
+      <div class="style-toggles">
+        <button type="button" class="style-btn" id="boldBtn"><b>N</b> Negrita</button>
+        <button type="button" class="style-btn" id="italicBtn"><i>K</i> Cursiva</button>
+      </div>
+    </div>
+    <div class="field">
+      <label>Color lateral / franja</label>
+      <div class="colors" id="colorPicker"></div>
+    </div>
+    <div class="field" id="optionalTargetField">
+      <div class="toggle-row">
+        <label style="margin:0;">Tiempo objetivo</label>
+        <div class="switch" id="targetSwitch"><i></i></div>
+      </div>
+      <div class="target-inputs" id="targetInputs" style="margin-top:12px; display:none;">
+        <input type="number" id="fH" min="0" max="23" placeholder="00"><span>h</span>
+        <input type="number" id="fM" min="0" max="59" placeholder="00"><span>m</span>
+        <input type="number" id="fS" min="0" max="59" placeholder="00"><span>s</span>
+      </div>
+    </div>
+    <div class="field" id="countdownDurationField" style="display:none;">
+      <label>Duración de la cuenta regresiva</label>
+      <div class="target-inputs">
+        <input type="number" id="cH" min="0" max="23" placeholder="00"><span>h</span>
+        <input type="number" id="cM" min="0" max="59" placeholder="05"><span>m</span>
+        <input type="number" id="cS" min="0" max="59" placeholder="00"><span>s</span>
+      </div>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-delete" id="deleteBtn" style="display:none;">Eliminar</button>
+      <button class="btn btn-cancel" id="cancelBtn">Cancelar</button>
+      <button class="btn btn-save" id="saveBtn">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Vista de pantalla completa -->
+<div id="focusView">
+  <button class="fclose" id="focusClose">✕</button>
+  <div class="fname" id="fvName"></div>
+  <div class="fnum" id="fvNum">00:00:00</div>
+  <div class="ftarget" id="fvTarget"></div>
+  <div class="fcontrols">
+    <button class="btn btn-start" id="fvToggle">▶ Iniciar</button>
+    <button class="btn btn-reset" id="fvReset" style="flex:0 0 auto; padding:16px 26px;">🔄</button>
+  </div>
+</div>
+
+<audio id="alertSound" preload="auto" src="alert.wav"></audio>
+
+<script>
+/* ============ Estado y almacenamiento ============ */
+const STORAGE_KEY = 'reunion_cronometros_v1';
+let timers = [];
+let editingId = null;
+let focusId = null;
+let wakeLock = null;
+
+const PALETTE = [
+  '#4A9BD1','#E8623A','#3DBE8B','#E0B03D','#8B6FD9','#D65C86','#4FC3D9','#C9C9C9',
+  '#EF4B4B','#2FA89A','#6C5CE7','#A0C93D','#B5651D','#E056A0','#1E3A5F','#F2994A',
+  '#27AE60','#9B51E0','#F2C94C','#EB5757'
+];
+
+function loadTimers(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    timers = raw ? JSON.parse(raw) : [];
+  }catch(e){ timers = []; }
+}
+function saveTimers(){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(timers));
+}
+
+/* ============ Utilidades de tiempo ============ */
+function elapsedSeconds(t){
+  let s = t.accumulated || 0;
+  if(t.running && t.startedAt){
+    s += (Date.now() - t.startedAt) / 1000;
+  }
+  return s;
+}
+function fmt(totalSeconds){
+  totalSeconds = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(totalSeconds/3600);
+  const m = Math.floor((totalSeconds%3600)/60);
+  const s = totalSeconds%60;
+  const pad = n => String(n).padStart(2,'0');
+  return h>0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/* ============ Render ============ */
+const grid = document.getElementById('grid');
+
+function render(){
+  if(timers.length === 0){
+    grid.innerHTML = `<div class="empty"><b>Sin cronómetros todavía</b>Toca el botón + para crear el primero.</div>`;
+    return;
+  }
+  grid.innerHTML = timers.map((t,i) => cardHTML(t,i)).join('');
+  timers.forEach(t => attachCardEvents(t));
+}
+
+function computeDisplay(t, es){
+  if(t.type === 'countdown'){
+    const remaining = t.target - es;
+    const over = remaining <= 0;
+    const text = over ? '-' + fmt(Math.abs(remaining)) : fmt(remaining);
+    let color;
+    if(es <= 0 && !t.running) color = null; // aún no inició: color neutro
+    else if(over) color = '#EF4B4B';                                   // rojo: tiempo cumplido / extra
+    else if(t.target > 0 && remaining <= t.target * 0.10) color = '#E8D94A'; // amarillo: últimos 10%
+    else color = '#3DBE8B';                                            // verde: corriendo con tiempo de sobra
+    const pct = t.target > 0 ? Math.min(100, (es/t.target)*100) : 0;
+    return { text, color, pct, over, label: `Duración ${fmt(t.target)}`, hasTarget: true };
+  }
+  const hasTarget = t.target && t.target > 0;
+  const over = hasTarget && es >= t.target;
+  const pct = hasTarget ? Math.min(100, (es/t.target)*100) : 0;
+  return { text: fmt(es), color: null, pct, over, label: hasTarget ? `Objetivo ${fmt(t.target)}` : null, hasTarget };
+}
+
+function cardHTML(t, i){
+  const es = elapsedSeconds(t);
+  const info = computeDisplay(t, es);
+  const numStyle = info.color ? `color:${info.color};` : '';
+  const barColor = t.type === 'countdown' ? (info.color || '#3DBE8B') : (info.over ? '#E8623A' : t.color);
+  return `
+  <div class="card ${info.over && t.running ? 'alerting':''}" style="--accent:${t.color}" data-id="${t.id}">
+    <div class="card-top">
+      <div class="card-name" style="color:${t.nameColor||'#F2F4F6'}; font-family:${resolveFont(t.nameFont)}; font-size:${t.nameSize||16}px; font-weight:${t.nameBold?'700':'inherit'}; font-style:${t.nameItalic?'italic':'normal'};">${t.type==='countdown'?'⏳ ':'⏱ '}${escapeHTML(t.name)}</div>
+      <button class="card-menu-btn" data-action="edit">⋯</button>
+    </div>
+    <div class="time-display" data-action="focus" style="${numStyle}">${info.text}</div>
+    ${info.hasTarget ? `
+      <div class="target-row">
+        <span>${info.label}</span>
+        ${info.over ? `<span class="over">· ${t.type==='countdown' ? 'tiempo extra' : 'superado'}</span>` : ''}
+      </div>
+      <div class="progress"><i style="width:${info.pct}%; background:${barColor}"></i></div>
+    ` : ''}
+    <div class="controls">
+      <button class="btn ${toggleBtnClass(t, es)}" data-action="toggle">
+        ${t.running ? '⏸ Pausar' : (es>0 ? '▶ Continuar' : '▶ Iniciar')}
+      </button>
+      <button class="btn btn-reset" data-action="reset">🔄</button>
+      <button class="btn btn-full" data-action="focus">⤢</button>
+    </div>
+  </div>`;
+}
+
+function resolveFont(key){
+  const map = {
+    ui: 'var(--font-ui)',
+    serif: "Georgia, 'Times New Roman', serif",
+    mono: 'var(--font-num)',
+    rounded: "'Trebuchet MS', Verdana, sans-serif",
+    elegant: "Garamond, 'Times New Roman', serif",
+    modern: "'Helvetica Neue', Helvetica, Arial, sans-serif",
+    condensed: "'Arial Narrow', 'Segoe UI', sans-serif",
+    impact: "Impact, 'Arial Black', sans-serif",
+    cursive: "'Comic Sans MS', cursive",
+    typewriter: "'Courier New', Courier, monospace"
+  };
+  return map[key] || map.ui;
+}
+
+function toggleBtnClass(t, es){
+  if(t.running) return 'btn-pause';   // amarillo
+  if(es > 0) return 'btn-start';      // rojo (pausado)
+  return 'btn-idle';                  // verde (en cero)
+}
+
+function escapeHTML(s){
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function attachCardEvents(t){
+  const card = grid.querySelector(`.card[data-id="${t.id}"]`);
+  if(!card) return;
+  card.querySelector('[data-action="toggle"]').onclick = () => toggleTimer(t.id);
+  card.querySelector('[data-action="reset"]').onclick = () => resetTimer(t.id);
+  card.querySelector('[data-action="edit"]').onclick = () => openEdit(t.id);
+  card.querySelectorAll('[data-action="focus"]').forEach(el => el.onclick = () => openFocus(t.id));
+}
+
+/* ============ Acciones sobre cronómetros ============ */
+function toggleTimer(id){
+  const t = timers.find(x=>x.id===id); if(!t) return;
+  if(t.running){
+    t.accumulated = elapsedSeconds(t);
+    t.running = false;
+    t.startedAt = null;
+    t.alerted = false;
+  } else {
+    t.running = true;
+    t.startedAt = Date.now();
+  }
+  saveTimers();
+  render();
+}
+function resetTimer(id){
+  const t = timers.find(x=>x.id===id); if(!t) return;
+  t.accumulated = 0;
+  t.running = false;
+  t.startedAt = null;
+  t.alerted = false;
+  saveTimers();
+  render();
+}
+function deleteTimer(id){
+  timers = timers.filter(x=>x.id!==id);
+  saveTimers();
+  render();
+}
+
+/* ============ Modal crear / editar ============ */
+const overlay = document.getElementById('overlay');
+const fName = document.getElementById('fName');
+const targetSwitch = document.getElementById('targetSwitch');
+const targetInputs = document.getElementById('targetInputs');
+const fH = document.getElementById('fH'), fM = document.getElementById('fM'), fS = document.getElementById('fS');
+const colorPicker = document.getElementById('colorPicker');
+const namePicker = document.getElementById('namePicker');
+const fFont = document.getElementById('fFont');
+const fSize = document.getElementById('fSize');
+const boldBtn = document.getElementById('boldBtn');
+const italicBtn = document.getElementById('italicBtn');
+const deleteBtn = document.getElementById('deleteBtn');
+const typeStopwatchBtn = document.getElementById('typeStopwatchBtn');
+const typeCountdownBtn = document.getElementById('typeCountdownBtn');
+const optionalTargetField = document.getElementById('optionalTargetField');
+const countdownDurationField = document.getElementById('countdownDurationField');
+const cH = document.getElementById('cH'), cM = document.getElementById('cM'), cS = document.getElementById('cS');
+let selectedColor = PALETTE[0];
+let selectedNameColor = '#F2F4F6';
+let nameBold = false;
+let nameItalic = false;
+let targetOn = false;
+let typeSelected = 'stopwatch';
+
+function setType(type){
+  typeSelected = type;
+  typeStopwatchBtn.classList.toggle('on', type==='stopwatch');
+  typeCountdownBtn.classList.toggle('on', type==='countdown');
+  optionalTargetField.style.display = type==='stopwatch' ? 'block' : 'none';
+  countdownDurationField.style.display = type==='countdown' ? 'block' : 'none';
+}
+typeStopwatchBtn.onclick = () => setType('stopwatch');
+typeCountdownBtn.onclick = () => setType('countdown');
+
+const NAME_COLORS = ['#F2F4F6','#8A96A1', ...PALETTE];
+
+PALETTE.forEach(c => {
+  const dot = document.createElement('div');
+  dot.className = 'color-dot';
+  dot.style.background = c;
+  dot.onclick = () => { selectedColor = c; refreshColorSel(); };
+  dot.dataset.color = c;
+  colorPicker.appendChild(dot);
+});
+NAME_COLORS.forEach(c => {
+  const dot = document.createElement('div');
+  dot.className = 'color-dot';
+  dot.style.background = c;
+  dot.style.border = '1px solid var(--line)';
+  dot.onclick = () => { selectedNameColor = c; refreshNameColorSel(); };
+  dot.dataset.color = c;
+  namePicker.appendChild(dot);
+});
+
+function addCustomSwatch(container, onPick){
+  const wrap = document.createElement('div');
+  wrap.className = 'color-dot custom-dot';
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = '#FFFFFF';
+  input.oninput = (e) => onPick(e.target.value);
+  wrap.appendChild(input);
+  container.appendChild(wrap);
+  return wrap;
+}
+const customColorDot = addCustomSwatch(colorPicker, (v) => { selectedColor = v; refreshColorSel(); });
+const customNameColorDot = addCustomSwatch(namePicker, (v) => { selectedNameColor = v; refreshNameColorSel(); });
+
+function refreshColorSel(){
+  const known = [...colorPicker.querySelectorAll('[data-color]')].some(d => d.dataset.color === selectedColor);
+  [...colorPicker.querySelectorAll('[data-color]')].forEach(d => d.classList.toggle('sel', d.dataset.color === selectedColor));
+  customColorDot.classList.toggle('sel', !known);
+  if(!known) customColorDot.querySelector('input').value = selectedColor;
+}
+function refreshNameColorSel(){
+  const known = [...namePicker.querySelectorAll('[data-color]')].some(d => d.dataset.color === selectedNameColor);
+  [...namePicker.querySelectorAll('[data-color]')].forEach(d => d.classList.toggle('sel', d.dataset.color === selectedNameColor));
+  customNameColorDot.classList.toggle('sel', !known);
+  if(!known) customNameColorDot.querySelector('input').value = selectedNameColor;
+}
+boldBtn.onclick = () => { nameBold = !nameBold; boldBtn.classList.toggle('on', nameBold); };
+italicBtn.onclick = () => { nameItalic = !nameItalic; italicBtn.classList.toggle('on', nameItalic); };
+
+targetSwitch.onclick = () => {
+  targetOn = !targetOn;
+  targetSwitch.classList.toggle('on', targetOn);
+  targetInputs.style.display = targetOn ? 'flex' : 'none';
+};
+
+function openCreate(){
+  editingId = null;
+  document.getElementById('sheetTitle').textContent = 'Nuevo cronómetro';
+  fName.value = '';
+  selectedColor = PALETTE[timers.length % PALETTE.length];
+  refreshColorSel();
+  selectedNameColor = '#F2F4F6';
+  refreshNameColorSel();
+  fFont.value = 'ui';
+  fSize.value = '16';
+  nameBold = false; nameItalic = false;
+  boldBtn.classList.remove('on'); italicBtn.classList.remove('on');
+  setType('stopwatch');
+  targetOn = false;
+  targetSwitch.classList.remove('on');
+  targetInputs.style.display = 'none';
+  fH.value=''; fM.value=''; fS.value='';
+  cH.value=''; cM.value='5'; cS.value='';
+  deleteBtn.style.display = 'none';
+  overlay.classList.add('open');
+  setTimeout(()=>fName.focus(), 200);
+}
+function openEdit(id){
+  const t = timers.find(x=>x.id===id); if(!t) return;
+  editingId = id;
+  document.getElementById('sheetTitle').textContent = 'Editar cronómetro';
+  fName.value = t.name;
+  selectedColor = t.color;
+  refreshColorSel();
+  selectedNameColor = t.nameColor || '#F2F4F6';
+  refreshNameColorSel();
+  fFont.value = t.nameFont || 'ui';
+  fSize.value = String(t.nameSize || 16);
+  nameBold = !!t.nameBold; nameItalic = !!t.nameItalic;
+  boldBtn.classList.toggle('on', nameBold); italicBtn.classList.toggle('on', nameItalic);
+  setType(t.type || 'stopwatch');
+  if(typeSelected === 'countdown'){
+    cH.value = Math.floor(t.target/3600) || '';
+    cM.value = Math.floor((t.target%3600)/60) || '';
+    cS.value = t.target%60 || '';
+    targetOn = false; targetSwitch.classList.remove('on'); targetInputs.style.display = 'none';
+    fH.value=''; fM.value=''; fS.value='';
+  } else {
+    targetOn = !!(t.target && t.target>0);
+    targetSwitch.classList.toggle('on', targetOn);
+    targetInputs.style.display = targetOn ? 'flex' : 'none';
+    if(targetOn){
+      fH.value = Math.floor(t.target/3600) || '';
+      fM.value = Math.floor((t.target%3600)/60) || '';
+      fS.value = t.target%60 || '';
+    } else {
+      fH.value=''; fM.value=''; fS.value='';
+    }
+    cH.value=''; cM.value='5'; cS.value='';
+  }
+  deleteBtn.style.display = 'block';
+  overlay.classList.add('open');
+}
+function closeSheet(){ overlay.classList.remove('open'); }
+document.getElementById('cancelBtn').onclick = closeSheet;
+overlay.onclick = (e) => { if(e.target === overlay) closeSheet(); };
+
+document.getElementById('saveBtn').onclick = () => {
+  const name = fName.value.trim() || 'Sin nombre';
+  let target = 0;
+  if(typeSelected === 'countdown'){
+    target = (parseInt(cH.value)||0)*3600 + (parseInt(cM.value)||0)*60 + (parseInt(cS.value)||0);
+    if(target <= 0){
+      alert('Ingresá una duración mayor a 0 para la cuenta regresiva.');
+      return;
+    }
+  } else if(targetOn){
+    target = (parseInt(fH.value)||0)*3600 + (parseInt(fM.value)||0)*60 + (parseInt(fS.value)||0);
+  }
+  if(editingId){
+    const t = timers.find(x=>x.id===editingId);
+    t.name = name; t.color = selectedColor; t.target = target; t.type = typeSelected;
+    t.nameColor = selectedNameColor; t.nameFont = fFont.value; t.nameSize = parseInt(fSize.value)||16;
+    t.nameBold = nameBold; t.nameItalic = nameItalic;
+    t.alerted = false;
+  } else {
+    timers.push({
+      id: 'id_'+Date.now()+'_'+Math.floor(Math.random()*1000),
+      name, color: selectedColor, target, type: typeSelected,
+      nameColor: selectedNameColor, nameFont: fFont.value, nameSize: parseInt(fSize.value)||16,
+      nameBold: nameBold, nameItalic: nameItalic,
+      accumulated: 0, running:false, startedAt:null, alerted:false
+    });
+  }
+  saveTimers();
+  closeSheet();
+  render();
+};
+deleteBtn.onclick = () => {
+  if(editingId && confirm('¿Eliminar este cronómetro?')){
+    deleteTimer(editingId);
+    closeSheet();
+  }
+};
+document.getElementById('fab').onclick = openCreate;
+
+/* ============ Modo pantalla completa (focus) ============ */
+const focusView = document.getElementById('focusView');
+const fvName = document.getElementById('fvName');
+const fvNum = document.getElementById('fvNum');
+const fvTarget = document.getElementById('fvTarget');
+const fvToggle = document.getElementById('fvToggle');
+
+function openFocus(id){
+  focusId = id;
+  focusView.classList.add('open');
+  if(document.documentElement.requestFullscreen){
+    document.documentElement.requestFullscreen().catch(()=>{});
+  }
+  renderFocus();
+}
+function closeFocus(){
+  focusId = null;
+  focusView.classList.remove('open');
+  if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+}
+document.getElementById('focusClose').onclick = closeFocus;
+fvToggle.onclick = () => { if(focusId){ toggleTimer(focusId); renderFocus(); } };
+document.getElementById('fvReset').onclick = () => { if(focusId){ resetTimer(focusId); renderFocus(); } };
+
+function renderFocus(){
+  if(!focusId) return;
+  const t = timers.find(x=>x.id===focusId);
+  if(!t){ closeFocus(); return; }
+  const es = elapsedSeconds(t);
+  const info = computeDisplay(t, es);
+  fvName.textContent = (t.type==='countdown'?'⏳ ':'⏱ ') + t.name;
+  fvName.style.color = t.nameColor || '#8A96A1';
+  fvName.style.fontFamily = resolveFont(t.nameFont);
+  fvName.style.fontWeight = t.nameBold ? '700' : '';
+  fvName.style.fontStyle = t.nameItalic ? 'italic' : 'normal';
+  fvNum.textContent = info.text;
+  fvNum.style.color = info.color || t.color;
+  fvTarget.textContent = info.label || '';
+  fvToggle.textContent = t.running ? '⏸ Pausar' : (es>0 ? '▶ Continuar' : '▶ Iniciar');
+  fvToggle.className = 'btn ' + toggleBtnClass(t, es);
+}
+
+/* ============ Bucle principal ============ */
+const alertSound = document.getElementById('alertSound');
+function playAlert(){
+  try{
+    alertSound.currentTime = 0;
+    alertSound.play().catch(()=>{});
+    if(navigator.vibrate) navigator.vibrate([200,100,200]);
+  }catch(e){}
+}
+
+function tick(){
+  let needsRender = false;
+  timers.forEach(t => {
+    if(t.running && t.target && t.target > 0){
+      const es = elapsedSeconds(t);
+      if(es >= t.target && !t.alerted){
+        t.alerted = true;
+        playAlert();
+        needsRender = true;
+      }
+    }
+  });
+  // Actualiza solo los números para evitar re-render pesado y perder foco de inputs
+  document.querySelectorAll('.card').forEach(card => {
+    const id = card.dataset.id;
+    const t = timers.find(x=>x.id===id);
+    if(!t) return;
+    const es = elapsedSeconds(t);
+    const info = computeDisplay(t, es);
+    const disp = card.querySelector('.time-display');
+    if(disp){
+      disp.textContent = info.text;
+      disp.style.color = info.color || '';
+    }
+    if(info.hasTarget){
+      const bar = card.querySelector('.progress i');
+      const barColor = t.type === 'countdown' ? (info.color || '#3DBE8B') : (info.over ? '#E8623A' : t.color);
+      if(bar){ bar.style.width = info.pct+'%'; bar.style.background = barColor; }
+      if(t.type !== 'countdown'){
+        card.style.setProperty('--accent', info.over ? '#E8623A' : t.color);
+      }
+      card.classList.toggle('alerting', info.over && t.running);
+      const overSpan = card.querySelector('.target-row .over');
+      if(info.over && !overSpan){ needsRender = true; }
+    }
+  });
+  if(focusId) renderFocus();
+  if(needsRender){ saveTimers(); render(); }
+  updateClock();
+}
+function updateClock(){
+  const now = new Date();
+  document.getElementById('clockNow').textContent =
+    now.toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'});
+}
+
+setInterval(tick, 250);
+
+/* ============ Mantener pantalla activa ============ */
+document.getElementById('wakeBtn').onclick = async () => {
+  try{
+    if(!wakeLock && 'wakeLock' in navigator){
+      wakeLock = await navigator.wakeLock.request('screen');
+      document.getElementById('wakeBtn').style.background = 'var(--focus)';
+      wakeLock.addEventListener('release', () => {
+        document.getElementById('wakeBtn').style.background = 'var(--panel)';
+        wakeLock = null;
+      });
+    } else if(wakeLock){
+      wakeLock.release();
+    }
+  }catch(e){ /* API no disponible: se ignora silenciosamente */ }
+};
+
+/* ============ Inicio ============ */
+loadTimers();
+render();
+updateClock();
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('service-worker.js').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
